@@ -29,7 +29,7 @@ fi
 set -a; source ./.env; set +a
 
 PHP_VERSION="${E2E_PHP_VERSION:-8.5}"
-PHP_MATRIX="${E2E_PHP_MATRIX:-8.2 8.3 8.4 8.5}"
+PHP_MATRIX="${E2E_PHP_MATRIX:-8.3 8.4 8.5}"
 
 RUN_MATRIX=0
 SKIP_BUILD=0

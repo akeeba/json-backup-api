@@ -15,7 +15,7 @@ use GuzzleHttp\Psr7\Utils as Psr7Utils;
 use GuzzleHttp\RequestOptions;
 
 /**
- * An HTTP client using Guzzle 7
+ * An HTTP client using Guzzle 7 or 8
  *
  * @since 1.0.0
  */
@@ -57,7 +57,7 @@ class HttpClientGuzzle extends AbstractHttpClient
 		/**
 		 * Wrap the file pointer once, and keep the wrapper for as long as we are downloading.
 		 *
-		 * Handed a bare resource, Guzzle wraps it in a PSR-7 stream of its own for each request, and that wrapper
+		 * Handed a bare resource, Guzzle 7 wraps it in a PSR-7 stream of its own for each request, and that wrapper
 		 * closes the underlying resource when it is garbage collected — so the file pointer is dead by the time a
 		 * second request would need it. Handed a stream, Guzzle uses it as it is. Holding the only reference to it
 		 * here means it stays open across every hop of a redirect chain.

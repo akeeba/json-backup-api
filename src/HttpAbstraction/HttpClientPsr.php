@@ -21,7 +21,7 @@ use Psr\Http\Message\StreamFactoryInterface;
  * This implementation can be used with any compatible library such as Guzzle, PHP-HTTP, HTTPlug, whatever have you.
  *
  * IMPORTANT! This is primarily meant as an example of a custom implementation, not the end-all-be-all client
- * implementation. There are specific implementations using Guzzle 7 and Joomla Framework. Most importantly, this is not
+ * implementation. There are specific implementations using Guzzle (7 or 8) and Joomla Framework. Most importantly, this is not
  * a great way to download large backup archives as the contents need to fit entirely into the available PHP memory
  * before being written out to disk.
  */

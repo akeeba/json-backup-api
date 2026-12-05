@@ -22,7 +22,7 @@ $options = new \Akeeba\BackupJsonApi\Options([
     'host'   => 'example.com',
     'token'  => 'c2hhMjU2OjcwOjgwMzE3NzRiYWI1YTY0MGY4NWQ2MTI3NjY1YmZiMGY2',
 ]);
-// Create an HTTP client object. Here, we are using one that makes use of Guzzle 7 (you need to install Guzzle yourself)
+// Create an HTTP client object. Here, we are using one that makes use of Guzzle 7 or 8 (you need to install Guzzle yourself)
 $httpClient = new \Akeeba\BackupJsonApi\HttpAbstraction\HttpClientGuzzle($options);
 // Get the API client itself. 
 $apiClient = new \Akeeba\BackupJsonApi\Connector($httpClient);

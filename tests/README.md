@@ -10,6 +10,9 @@ Two suites, which have nothing in common but the language they are written in.
 ```bash
 composer install
 
+# Both suites. `phing test` does the same.
+composer test
+
 # The unit suite. Fast, hermetic, safe to run on every save.
 vendor/bin/phpunit
 
@@ -18,7 +21,7 @@ tests/docker/run.sh
 ```
 
 PHPUnit is a `require-dev` dependency of this project and is run as `vendor/bin/phpunit`. That is deliberate: the
-integration suite runs the library under four different PHP versions inside containers, and a PHPUnit installed on the
+integration suite runs the library under three different PHP versions inside containers, and a PHPUnit installed on the
 host would only ever be the host's.
 
 ## Layout
@@ -118,8 +121,12 @@ server, or anything that outlives `docker compose down`.
 
 ### The version matrix
 
-`composer.json` declares `"php": ">= 8.2.0 < 8.7"`. The floor of the matrix is that minimum; the ceiling is the newest
-release that exists. That gives **8.2, 8.3, 8.4 and 8.5**, and a no-flag run uses 8.5.
+`composer.json` declares `"php": ">= 8.2.0 < 8.7"`, but the matrix starts at **8.3**. The test dependencies are locked to
+Guzzle 8 and `joomla/http` 4, which share `psr/http-message` 2; `joomla/http` 4 requires PHP 8.3, so
+`config.platform.php` is 8.3 and **PHP 8.2 is not tested**. The ceiling is the newest release that exists. That gives
+**8.3, 8.4 and 8.5**, and a no-flag run uses 8.5.
+
+`require-dev` also permits Guzzle 7 and `joomla/http` 3, but the suites only exercise what the lock file installs.
 
 Every interior version earns its place, because this library reaches for things whose behaviour has moved recently:
 `curl_close()` is a no-op from 8.0 and deprecated from 8.5, the nullsafe operator's interaction with undefined array
