@@ -2,23 +2,49 @@
 #
 # Never composed or run by hand: run.sh is the supported entry point, and it is what makes sure a previous run cannot
 # leak into this one.
+#
+# Every container runs the shared akeeba-e2e/php-apache image, built by ../buildfiles/docker/e2e/images.sh. run.sh asks
+# images.sh for the tags it needs before Compose starts, so this file never builds anything, and never pulls either.
+# What is project-specific (the vhost, the php.ini, the fixture) is bind-mounted read-only.
+#
+# Nothing here has a fixed name. The project name below is the default; on a remote E2E host every run gets its own
+# (COMPOSE_PROJECT_NAME=<name>-s<slot>) and its own published ports, so any number of runs can proceed at once.
 
-name: ${E2E_PROJECT_NAME:-akeeba-jsonapi-e2e}
+name: akeeba-jsonapi-e2e
+
+x-e2e-labels: &e2e-labels
+  org.akeeba.e2e: "1"
+
+# The fixture server. web and evil are the same thing answering to different names.
+x-fixture: &fixture
+  image: akeeba-e2e/php-apache:${E2E_SERVER_PHP_VERSION:-8.4}
+  pull_policy: never
+  labels: *e2e-labels
+  environment:
+    FIXTURE_SECRET: ${E2E_SECRET:-TheAkeebaBackupSecretWord}
+    FIXTURE_TOKEN: ${E2E_TOKEN:-token}
+    FIXTURE_RESTRICTED_TOKEN: ${E2E_RESTRICTED_TOKEN:-restricted}
+  volumes:
+    - ./config/fixture-vhost.conf:/etc/apache2/sites-available/000-default.conf:ro
+    - ./config/fixture-php.ini:/usr/local/etc/php/conf.d/zz-fixture.ini:ro
+    - ./fixture:/var/www/html:ro
+  # The fixture keeps its state in a file. Each container gets a tmpfs of its own: web and evil must never see each
+  # other's state (evil's record of what it was sent is what the redirect tests assert on), and nothing may outlive
+  # the container.
+  tmpfs:
+    - /var/www/state:mode=1777
+  healthcheck:
+    # health.php answers OK only once the fixture has written its state, so this also proves the tmpfs is writable.
+    test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/health.php') === 'OK' ? 0 : 1);"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
 
 services:
   # The site under test. Every name below resolves to this container, which is what lets the redirect tests exercise
   # the real host comparison rather than a string one.
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile.web
-      args:
-        PHP_VERSION: ${E2E_SERVER_PHP_VERSION:-8.4}
-    container_name: ${E2E_PROJECT_NAME:-akeeba-jsonapi-e2e}-web
-    environment:
-      FIXTURE_SECRET: ${E2E_SECRET:-TheAkeebaBackupSecretWord}
-      FIXTURE_TOKEN: ${E2E_TOKEN:-token}
-      FIXTURE_RESTRICTED_TOKEN: ${E2E_RESTRICTED_TOKEN:-restricted}
+    <<: *fixture
     ports:
       - "127.0.0.1:${E2E_HTTP_PORT:-18080}:80"
     networks:
@@ -29,11 +55,6 @@ services:
           - foobar.example.test
           - a.b.example.test
           - api.example.test
-    healthcheck:
-      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/health.php') === 'OK' ? 0 : 1);"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
 
   # Somewhere the library must never follow a redirect to.
   #
@@ -41,16 +62,7 @@ services:
   # "nothing was ever delivered here" — which is the part that would fail if the guard were removed, and the part a
   # log line cannot prove.
   evil:
-    build:
-      context: .
-      dockerfile: Dockerfile.web
-      args:
-        PHP_VERSION: ${E2E_SERVER_PHP_VERSION:-8.4}
-    container_name: ${E2E_PROJECT_NAME:-akeeba-jsonapi-e2e}-evil
-    environment:
-      FIXTURE_SECRET: ${E2E_SECRET:-TheAkeebaBackupSecretWord}
-      FIXTURE_TOKEN: ${E2E_TOKEN:-token}
-      FIXTURE_RESTRICTED_TOKEN: ${E2E_RESTRICTED_TOKEN:-restricted}
+    <<: *fixture
     ports:
       - "127.0.0.1:${E2E_SINK_HTTP_PORT:-18081}:80"
     networks:
@@ -63,19 +75,19 @@ services:
           # Names which merely look like the caller's domain.
           - notexample.test
           - www.example.test.evil.test
-    healthcheck:
-      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/health.php') === 'OK' ? 0 : 1);"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
 
-  # The test runner. The project is mounted rather than copied so an edit to a test is picked up without a rebuild.
+  # The test runner. This is where the PHP version matters: the code under test is a client library, so "running under
+  # PHP 8.3" means the *tests* run under PHP 8.3. The image is the same shared php-apache one, started as `sleep
+  # infinity` instead of Apache, so it is only ever a CLI; run.sh runs PHPUnit in it with `docker compose exec`.
+  #
+  # The project is mounted rather than copied, so an edit to a test is picked up without anything being rebuilt.
   client:
-    build:
-      context: .
-      dockerfile: Dockerfile.client
-      args:
-        PHP_VERSION: ${E2E_PHP_VERSION:-8.5}
+    image: akeeba-e2e/php-apache:${E2E_PHP_VERSION:-8.5}
+    pull_policy: never
+    labels: *e2e-labels
+    command: ["sleep", "infinity"]
+    # Nothing to shut down gracefully: sleep ignores SIGTERM as PID 1, and there is no point waiting ten seconds for it.
+    stop_signal: SIGKILL
     environment:
       E2E_SECRET: ${E2E_SECRET:-TheAkeebaBackupSecretWord}
       E2E_TOKEN: ${E2E_TOKEN:-token}
@@ -93,4 +105,4 @@ services:
 
 networks:
   e2e:
-    name: ${E2E_PROJECT_NAME:-akeeba-jsonapi-e2e}-net
+    labels: *e2e-labels

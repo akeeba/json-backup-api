@@ -8,21 +8,26 @@ Two suites, which have nothing in common but the language they are written in.
 | Integration | `phpunit-integration.xml` | Inside a disposable Docker stack, over real HTTP | Docker |
 
 ```bash
-composer install
-
-# Both suites. `phing test` does the same.
+# Both suites, in the Docker stack, under the default client PHP version. `phing test` does the same.
 composer test
 
-# The unit suite. Fast, hermetic, safe to run on every save.
-vendor/bin/phpunit
+# The same, on a remote E2E host.
+composer test -- --host=<ssh destination>
 
-# The integration suite. Brings a disposable stack up, runs, tears it down.
-tests/docker/run.sh
+# Both suites under every PHP version of the matrix.
+tests/docker/run.sh --matrix
+
+# The unit suite alone, on this machine's PHP. Fast, hermetic, safe to run on every save.
+vendor/bin/phpunit
 ```
 
+`composer test` is `tests/docker/run.sh`, which runs **both** suites inside the stack's client container, so that the
+unit suite too runs under the PHP version being tested, and so that both go wherever the stack goes, including a remote
+E2E host. It installs the Composer dependencies itself when they are missing.
+
 PHPUnit is a `require-dev` dependency of this project and is run as `vendor/bin/phpunit`. That is deliberate: the
-integration suite runs the library under three different PHP versions inside containers, and a PHPUnit installed on the
-host would only ever be the host's.
+suites run the library under three different PHP versions inside containers, and a PHPUnit installed on the host would
+only ever be the host's. Nothing on the host, or on a remote E2E host, needs PHPUnit.
 
 ## Layout
 
@@ -40,14 +45,14 @@ tests/
     E2ETestCase.php             Base class: options, the three HTTP clients, the leak assertions
     Engine/FixtureControl.php   The test's own line to the fixture, out of band of the library
     Tests/                      The integration tests
+  reports/                      PHPUnit's output and JUnit XML, per suite and PHP version; git-ignored
+  remote-results/               What runs on a remote E2E host bring back; git-ignored
   docker/
-    docker-compose.yml          Services only. Never composed by hand.
-    Dockerfile.web              The fixture server
-    Dockerfile.client           The container the suite itself runs in
+    docker-compose.yml          Services only, on the shared images. Never composed by hand.
     env.dist                    Committed template; run.sh copies it to .env on first run
     run.sh                      The one supported entry point
-    config/                     Apache vhost and php.ini for the fixture
-    fixture/                    The fixture server's code
+    config/                     Apache vhost and php.ini for the fixture, bind-mounted read-only
+    fixture/                    The fixture server's code, bind-mounted read-only
 ```
 
 ## The unit suite
@@ -64,25 +69,56 @@ vendor/bin/phpunit --filter RedirectPolicy   # one class
 
 ## The integration suite
 
-`tests/docker/run.sh` is the only supported way to run it. It scrubs whatever a previous run left behind, builds and
-starts the stack, generates `tests/config.php`, runs PHPUnit inside the stack, and tears the stack down again. A run
-which fails or is interrupted never leaves a stack behind in an unknown state.
+`tests/docker/run.sh` is the only supported way to run it. It scrubs whatever a previous run left behind, makes sure the
+shared images it needs exist, starts the stack, generates `tests/config.php`, runs PHPUnit inside the stack, and tears
+the stack down again. A run which fails or is interrupted never leaves a stack behind in an unknown state, and a run
+which executed no tests, or skipped every one, fails.
 
 | Option | Effect |
 |---|---|
-| `--php <version>` | Run under this PHP version instead of `E2E_PHP_VERSION` |
+| `--php <version>` | Run under this client PHP version instead of `E2E_PHP_VERSION` |
 | `--matrix` | Run once under every version in `E2E_PHP_MATRIX` |
+| `--suite <name>` | `unit`, `integration` or `all` (the default) |
 | `--filter <pattern>` | Passed straight through to PHPUnit |
-| `--skip-build` | Reuse the Docker images as they are |
-| `--keep-containers` | Leave the stack up afterwards, and reuse it if it is already up |
+| `--skip-build` | Do not have `images.sh` check the shared images; use them as they are |
+| `--keep-containers` | Leave the stack up afterwards, and reuse it if it is already up under the same PHP versions |
+| `--no-tests` | Bring the stack up and leave it up, but run nothing |
 | `--down` | Tear the stack down and exit |
-| `--no-tests` | Bring the stack up and provision it, but run nothing |
+| `--host <dest>` | Run on this E2E host (an SSH destination), or `local` |
+| `--slot <n>` | On a remote host, use this slot; with `--down`, take down only this one |
 
 The fast loop is `--keep-containers --skip-build`, which reuses a stack that is already running and takes about a
 second. Everything else scrubs first.
 
-Settings live in `tests/docker/.env`, copied from `env.dist` on the first run. Change `E2E_PROJECT_NAME`,
-`E2E_HTTP_PORT` and `E2E_SINK_HTTP_PORT` there if they collide with another local stack.
+Settings live in `tests/docker/.env`, copied from `env.dist` on the first run. Change `E2E_HTTP_PORT` and
+`E2E_SINK_HTTP_PORT` there if they collide with another local stack.
+
+### The images
+
+Every container runs `akeeba-e2e/php-apache:<php>`, one of the shared E2E images of `akeeba/buildfiles`
+(`../buildfiles/docker/e2e/`). The project builds no image of its own: before Compose starts, `run.sh` asks
+`images.sh ensure php-apache <version>` for the fixture's PHP version and for each client PHP version it is about to
+use, which builds an image only when it is missing or its Dockerfile changed. The compose file then refers to them with
+`pull_policy: never`.
+
+What is project-specific is bind-mounted read-only: the vhost over the image's `000-default.conf`, the fixture's
+`php.ini`, and the fixture itself as the web root. The fixture's state lives on a tmpfs of each container's own, so
+nothing of it survives the container, and `web` and `evil` never see each other's. The client container runs the same
+image, started as `sleep infinity` instead of Apache; `run.sh` runs PHPUnit in it with `docker compose exec`.
+
+Every container and the network carry the label `org.akeeba.e2e=1`, and nothing has a fixed name, so that
+`buildfiles`' maintenance can find what a run left behind, and any number of stacks can run side by side.
+
+### Running on a remote E2E host
+
+`--host=<ssh destination>`, `E2E_DOCKER_HOST` in the environment or `.env`, or `e2e.docker.host` in the Phing
+properties files send the **whole** run to that host: the working tree is copied there, the same `run.sh` runs there,
+and `tests/reports/` comes back into `tests/remote-results/`. Every run gets a slot of its own on the host (its own
+Compose project and ports), so several can run at once. `--matrix` is a single run in a single slot. See "Remote E2E
+hosts" in `../buildfiles/README.md`.
+
+While the shared images or the remote tooling are being changed in an unpushed `buildfiles` branch, add
+`E2E_BUILDFILES=local` so that the host uses your copy of `buildfiles` instead of its own.
 
 ### Why the suite runs inside a container
 
@@ -116,8 +152,8 @@ an assertion about the world: each refusal test asserts both that the library re
 delivered to the other end. The second half is the one that fails when the guard is missing — verified by taking
 `isRedirectAllowed()` out and watching eighteen tests fail and the sink's phishing response arrive at the client.
 
-Both fixture containers keep their state in a file inside the container. Nothing here touches a database, a mail
-server, or anything that outlives `docker compose down`.
+Both fixture containers keep their state in a file on a tmpfs inside the container. Nothing here touches a database, a
+mail server, or anything that outlives `docker compose down`.
 
 ### The version matrix
 

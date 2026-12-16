@@ -4,5 +4,7 @@
 ### Test suite
 /tests/config.php
 /tests/docker/.env
+/tests/reports/
+/tests/remote-results/
 /.phpunit.cache
 /.phpunit.result.cache

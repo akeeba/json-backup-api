@@ -57,7 +57,6 @@
 	"scripts": {
 		"test": [
 			"Composer\\Config::disableProcessTimeout",
-			"@php vendor/bin/phpunit",
 			"tests/docker/run.sh"
 		]
 	},
