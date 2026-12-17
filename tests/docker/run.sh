@@ -317,6 +317,9 @@ stack_is_up()
 
 REPORTS_DIR="${PROJECT_ROOT}/tests/reports"
 SUMMARY=""
+# Whether any suite ran a test. With --filter, a suite the pattern does not reach runs nothing, which is fine as long as
+# some other suite ran something.
+ANY_RAN=0
 # PHPUnit colours its summary on a terminal. BSD sed has no \x1b.
 ESC="$(printf '\033')"
 
@@ -340,6 +343,15 @@ run_suite()
 	tests="$(printf '%s' "${line}" | sed -nE 's/^OK \(([0-9]+) tests?.*/\1/p; s/^Tests: ([0-9]+),.*/\1/p')"
 	assertions="$(printf '%s' "${line}" | sed -nE 's/.*[ (]([0-9]+) assertions?\).*/\1/p; s/.*Assertions: ([0-9]+).*/\1/p')"
 	skipped="$(printf '%s' "${line}" | sed -nE 's/.*Skipped: ([0-9]+).*/\1/p')"
+
+	# A --filter aimed at one suite matches nothing in the other: PHPUnit says so and exits 0.
+	if [ "${status}" -eq 0 ] && [ -n "${FILTER}" ] && [ -z "${line}" ] && grep -q 'No tests executed!' "${log}"; then
+		SUMMARY="${SUMMARY}    PHP ${php_version} ${label}: no tests match --filter"$'\n'
+
+		return 0
+	fi
+
+	[ -z "${tests}" ] || [ "${tests}" -eq 0 ] || ANY_RAN=1
 
 	if [ "${status}" -eq 0 ] && { [ -z "${tests}" ] || [ "${tests}" -eq 0 ] || [ "${assertions:-0}" -eq 0 ] \
 		|| [ "${skipped:-0}" -ge "${tests}" ]; }; then
@@ -405,6 +417,17 @@ print_summary()
 	printf '%s' "${SUMMARY}"
 }
 
+# A --filter which matches nothing in any suite is a mistyped pattern, not a pass.
+filter_matched()
+{
+	[ "${NO_TESTS}" -eq 0 ] && [ -n "${FILTER}" ] && [ "${ANY_RAN}" -eq 0 ] || return 0
+
+	echo ""
+	echo "==> No test in any suite matches --filter ${FILTER}; that is not a pass." >&2
+
+	return 1
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------------------------------------------
@@ -422,6 +445,7 @@ if [ "${RUN_MATRIX}" -eq 1 ]; then
 	done
 
 	print_summary
+	filter_matched || failed="${failed} (filter)"
 
 	if [ -n "${failed}" ]; then
 		echo ""
@@ -439,4 +463,5 @@ ensure_images "${E2E_PHP_VERSION}" || finish 1
 rc=0
 run_one "${E2E_PHP_VERSION}" || rc=$?
 print_summary
+filter_matched || rc=1
 finish "${rc}"

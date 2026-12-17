@@ -79,7 +79,7 @@ which executed no tests, or skipped every one, fails.
 | `--php <version>` | Run under this client PHP version instead of `E2E_PHP_VERSION` |
 | `--matrix` | Run once under every version in `E2E_PHP_MATRIX` |
 | `--suite <name>` | `unit`, `integration` or `all` (the default) |
-| `--filter <pattern>` | Passed straight through to PHPUnit |
+| `--filter <pattern>` | Passed straight through to PHPUnit. A suite it matches nothing in is reported as such; the run fails only if it matches nothing at all |
 | `--skip-build` | Do not have `images.sh` check the shared images; use them as they are |
 | `--keep-containers` | Leave the stack up afterwards, and reuse it if it is already up under the same PHP versions |
 | `--no-tests` | Bring the stack up and leave it up, but run nothing |
