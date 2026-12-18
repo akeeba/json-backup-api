@@ -78,6 +78,7 @@ which executed no tests, or skipped every one, fails.
 |---|---|
 | `--php <version>` | Run under this client PHP version instead of `E2E_PHP_VERSION` |
 | `--matrix` | Run once under every version in `E2E_PHP_MATRIX` |
+| `--parallel N` | With `--matrix`, run up to N entries at the same time, each in a slot of its own. Needs a remote host |
 | `--suite <name>` | `unit`, `integration` or `all` (the default) |
 | `--filter <pattern>` | Passed straight through to PHPUnit. A suite it matches nothing in is reported as such; the run fails only if it matches nothing at all |
 | `--skip-build` | Do not have `images.sh` check the shared images; use them as they are |
@@ -114,8 +115,9 @@ Every container and the network carry the label `org.akeeba.e2e=1`, and nothing 
 `--host=<ssh destination>`, `E2E_DOCKER_HOST` in the environment or `.env`, or `e2e.docker.host` in the Phing
 properties files send the **whole** run to that host: the working tree is copied there, the same `run.sh` runs there,
 and `tests/reports/` comes back into `tests/remote-results/`. Every run gets a slot of its own on the host (its own
-Compose project and ports), so several can run at once. `--matrix` is a single run in a single slot. See "Remote E2E
-hosts" in `../buildfiles/README.md`.
+Compose project and ports), so several can run at once. `--matrix` is a single run in a single slot, unless
+`--parallel=N` says otherwise: then up to N entries run at the same time, each in a slot of its own. See "Remote
+E2E hosts" in `../buildfiles/README.md`.
 
 While the shared images or the remote tooling are being changed in an unpushed `buildfiles` branch, add
 `E2E_BUILDFILES=local` so that the host uses your copy of `buildfiles` instead of its own.

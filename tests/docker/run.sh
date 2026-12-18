@@ -61,6 +61,24 @@ E2E_KEEP_FLAGS=(--keep-containers --no-tests)
 # shellcheck disable=SC2034
 E2E_RESULTS=(tests/reports)
 
+# The version matrix, for a run which runs its entries at the same time (--parallel): the entries are the
+# arguments which select them. The list is read here as well as below: the client needs the entries before
+# the run starts, and the run itself reads it from the same files, after .env, which overrides it.
+# The list is read in a subshell: the configuration files' variables must not leak into this run.
+E2E_MATRIX_ARGS=()
+while IFS= read -r entry; do
+	[ -n "${entry}" ] || continue
+	E2E_MATRIX_ARGS+=("${entry}")
+done < <(
+	(
+		if [ -f "${HERE}/.env" ]; then . "${HERE}/.env"; fi
+		if [ -z "${E2E_PHP_MATRIX:-}" ]; then . "${HERE}/env.dist"; fi
+		for version in ${E2E_PHP_MATRIX:-8.3 8.4 8.5}; do
+			echo "--php=${version}"
+		done
+	)
+)
+
 e2e_remote "${BASH_SOURCE[0]}" "$@"
 
 cd "${HERE}"
@@ -85,6 +103,8 @@ Usage: tests/docker/run.sh [options]
 
   --php <version>     Run under this client PHP version (default: E2E_PHP_VERSION from .env).
   --matrix            Run once under every client PHP version in E2E_PHP_MATRIX.
+  --parallel N        With --matrix, run up to N entries at the same time, each in a slot of its own.
+                      Needs a remote host; see ../buildfiles/README.md.
   --suite <name>      unit, integration or all (default: all).
   --filter <pattern>  Passed straight through to PHPUnit.
   --skip-build        Do not ask images.sh to check the shared images; use them as they are.
@@ -113,8 +133,8 @@ while [ $# -gt 0 ]; do
 		--no-tests)        NO_TESTS=1; shift ;;
 		--down)            DOWN_ONLY=1; shift ;;
 		# Read by e2e_remote above.
-		--host|--slot)     shift 2 ;;
-		--host=*|--slot=*) shift ;;
+		--host|--slot|--parallel) shift 2 ;;
+		--host=*|--slot=*|--parallel=*) shift ;;
 		-h|--help)         usage; exit 0 ;;
 		*)                 echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
 	esac
