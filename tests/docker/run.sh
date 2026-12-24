@@ -73,7 +73,7 @@ done < <(
 	(
 		if [ -f "${HERE}/.env" ]; then . "${HERE}/.env"; fi
 		if [ -z "${E2E_PHP_MATRIX:-}" ]; then . "${HERE}/env.dist"; fi
-		for version in ${E2E_PHP_MATRIX:-8.3 8.4 8.5}; do
+		for version in ${E2E_PHP_MATRIX:-8.1 8.2 8.3 8.4 8.5 8.6}; do
 			echo "--php=${version}"
 		done
 	)
@@ -169,7 +169,7 @@ e2e_apply_overrides
 
 # A .env from before the shared images may lack these.
 E2E_SERVER_PHP_VERSION="${E2E_SERVER_PHP_VERSION:-8.4}"
-E2E_PHP_MATRIX="${E2E_PHP_MATRIX:-8.3 8.4 8.5}"
+E2E_PHP_MATRIX="${E2E_PHP_MATRIX:-8.1 8.2 8.3 8.4 8.5 8.6}"
 export E2E_SERVER_PHP_VERSION E2E_PHP_MATRIX
 
 if [ -n "${PHP_OVERRIDE}" ]; then
@@ -255,14 +255,15 @@ if ! docker info >/dev/null 2>&1; then
 	finish 1
 fi
 
-# A fresh checkout, or a remote host's staging tree, has no vendor folder: the suites run from it, inside the client
-# container. composer.json pins the platform, so what is installed does not depend on this machine's PHP.
-if [ ! -f "${PROJECT_ROOT}/vendor/autoload.php" ] || [ ! -f "${PROJECT_ROOT}/vendor/bin/phpunit" ]; then
-	command -v composer >/dev/null 2>&1 \
-		|| { echo "Composer dependencies are not installed, and there is no composer here to install them." >&2; finish 1; }
-
+# A fresh checkout has no vendor folder, and a remote host's slot keeps the one of an earlier run, which may not match
+# composer.lock any more: the suites run from it, inside the client container. composer.json pins the platform, so what
+# is installed does not depend on this machine's PHP.
+if command -v composer >/dev/null 2>&1; then
 	echo "==> Installing the Composer dependencies"
 	(cd "${PROJECT_ROOT}" && composer install --no-interaction --no-progress) || finish 1
+elif [ ! -f "${PROJECT_ROOT}/vendor/autoload.php" ] || [ ! -f "${PROJECT_ROOT}/vendor/bin/phpunit" ]; then
+	echo "Composer dependencies are not installed, and there is no composer here to install them." >&2
+	finish 1
 fi
 
 # Every PHP version used must be ready before anything is brought up. images.sh builds an image only when it is

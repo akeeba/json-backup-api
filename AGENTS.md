@@ -2,7 +2,7 @@
 
 This file provides guidance to coding agents when working with code in this repository.
 
-Akeeba Backup JSON API Client Library (`akeeba/json-backup-api`) is the official PHP client library (PHP 8.2
+Akeeba Backup JSON API Client Library (`akeeba/json-backup-api`) is the official PHP client library (PHP 8.1
 or later) for talking to the JSON API of Akeeba Backup for Joomla!, Akeeba Backup for WordPress and Akeeba
 Solo. It is built on PSR HTTP interfaces, with the connector, options, data objects and high-level operations
 (e.g. taking a backup and tracking its progress) under `src/`, and unit and integration tests under `tests/`

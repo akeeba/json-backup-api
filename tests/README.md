@@ -125,7 +125,7 @@ While the shared images or the remote tooling are being changed in an unpushed `
 ### Why the suite runs inside a container
 
 The usual arrangement for an end-to-end suite is PHPUnit on the host driving an application in Docker. That does not
-fit here, because the thing under test *is* the client. "Supported under PHP 8.2" means the library runs under PHP 8.2,
+fit here, because the thing under test *is* the client. "Supported under PHP 8.1" means the library runs under PHP 8.1,
 so the tests have to as well — which means the test runner is the thing whose PHP version the matrix varies, and it
 belongs in a container.
 
@@ -159,12 +159,13 @@ mail server, or anything that outlives `docker compose down`.
 
 ### The version matrix
 
-`composer.json` declares `"php": ">= 8.2.0 < 8.7"`, but the matrix starts at **8.3**. The test dependencies are locked to
-Guzzle 8 and `joomla/http` 4, which share `psr/http-message` 2; `joomla/http` 4 requires PHP 8.3, so
-`config.platform.php` is 8.3 and **PHP 8.2 is not tested**. The ceiling is the newest release that exists. That gives
-**8.3, 8.4 and 8.5**, and a no-flag run uses 8.5.
+`composer.json` declares `"php": ">=8.1 <8.7"`, and the matrix covers all of it: **8.1, 8.2, 8.3, 8.4, 8.5 and 8.6**.
+A no-flag run uses 8.5. A `.env` made from an older `env.dist` keeps its own, narrower list until you edit it.
 
-`require-dev` also permits Guzzle 7 and `joomla/http` 3, but the suites only exercise what the lock file installs.
+`config.platform.php` is 8.1, so the lock file holds what installs there: PHPUnit 10.5, Guzzle 7 and `joomla/http` 3.
+`require-dev` also permits Guzzle 8 and `joomla/http` 4, but the suites only exercise what the lock file installs.
+`joomla/http` 3 needs laminas-diactoros 2.x, which carries advisory PKSA-yzqp-9p72-qzk2 (CR/LF in a URI host). It is
+installed for the tests only, and `composer.json` ignores that one advisory.
 
 Every interior version earns its place, because this library reaches for things whose behaviour has moved recently:
 `curl_close()` is a no-op from 8.0 and deprecated from 8.5, the nullsafe operator's interaction with undefined array
