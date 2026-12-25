@@ -160,7 +160,7 @@ mail server, or anything that outlives `docker compose down`.
 ### The version matrix
 
 `composer.json` declares `"php": ">=8.1 <8.7"`, and the matrix covers all of it: **8.1, 8.2, 8.3, 8.4, 8.5 and 8.6**.
-A no-flag run uses 8.5. A `.env` made from an older `env.dist` keeps its own, narrower list until you edit it.
+A no-flag run uses 8.6. A `.env` made from an older `env.dist` keeps its own, narrower list until you edit it.
 
 `config.platform.php` is 8.1, so the lock file holds what installs there: PHPUnit 10.5, Guzzle 7 and `joomla/http` 3.
 `require-dev` also permits Guzzle 8 and `joomla/http` 4, but the suites only exercise what the lock file installs.
