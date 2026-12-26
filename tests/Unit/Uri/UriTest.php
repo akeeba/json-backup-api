@@ -120,30 +120,23 @@ class UriTest extends UnitTestCase
 		$this->assertSame('https://www.example.com/index.php?method=getVersion', $uri->toString());
 	}
 
-	/**
-	 * PRODUCT BUG, not a test-writing mistake. Uri::setQuery() calls parse_str() with the magic $vars property as its
-	 * by-reference output argument. PHP cannot take a reference to an overloaded property, so it raises the notice
-	 * “Indirect modification of overloaded property has no effect” and the parsed variables are thrown away: the URI
-	 * is left with the variables it already had, and its query string is set to NULL on top of that.
-	 *
-	 * The fix is the same shape as setVars() a few lines above it — parse into a local, then assign the local to the
-	 * property. Nothing inside the library calls setQuery(), which is why this has gone unnoticed; it is public API
-	 * all the same.
-	 *
-	 * Unskip this test once src/Uri/Uri.php:132 assigns through a local variable.
-	 */
 	public function testSetQueryParsesAQueryString(): void
 	{
-		$this->markTestSkipped(
-			'Uri::setQuery() is broken: parse_str() cannot write into the magic $vars property. See src/Uri/Uri.php:132.'
-		);
-
-		/** @noinspection PhpUnreachableStatementInspection */
 		$uri = new Uri('https://www.example.com/index.php');
 
 		$uri->setQuery('option=com_akeeba&view=Api');
 
 		$this->assertSame(['option' => 'com_akeeba', 'view' => 'Api'], $uri->vars);
+	}
+
+	public function testSetQueryReplacesTheExistingQuery(): void
+	{
+		$uri = new Uri('https://www.example.com/index.php?foo=bar');
+
+		$uri->setQuery('view=Api');
+
+		$this->assertSame('view=Api', $uri->query);
+		$this->assertSame('https://www.example.com/index.php?view=Api', $uri->toString());
 	}
 
 	public function testGetVarReturnsTheDefaultForAnUnknownVariable(): void
@@ -165,16 +158,8 @@ class UriTest extends UnitTestCase
 		$this->assertSame(['option' => 'com_akeeba', 'view' => 'Api'], $uri->vars);
 	}
 
-	/**
-	 * Skipped for the same product bug as testSetQueryParsesAQueryString(). See its comment.
-	 */
 	public function testHtmlEncodedAmpersandsAreDecodedBySetQuery(): void
 	{
-		$this->markTestSkipped(
-			'Uri::setQuery() is broken: parse_str() cannot write into the magic $vars property. See src/Uri/Uri.php:132.'
-		);
-
-		/** @noinspection PhpUnreachableStatementInspection */
 		$uri = new Uri('https://www.example.com/index.php');
 
 		$uri->setQuery('option=com_akeeba&amp;view=Api');

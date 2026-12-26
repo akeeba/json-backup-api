@@ -129,7 +129,10 @@ class Uri extends StrictDataObject
 			$query = str_replace('&amp;', '&', $query);
 		}
 
-		parse_str($query, $this->vars);
+		// parse_str() writes by reference, which it cannot do into the magic $vars property.
+		parse_str($query, $vars);
+
+		$this->vars  = $vars;
 		$this->query = null;
 	}
 
