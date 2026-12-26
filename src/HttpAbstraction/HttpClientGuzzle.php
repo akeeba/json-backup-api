@@ -11,8 +11,10 @@ use Akeeba\BackupJsonApi\Exception\CommunicationError;
 use Akeeba\BackupJsonApi\Options;
 use Akeeba\BackupJsonApi\Uri\Uri;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Utils as Psr7Utils;
 use GuzzleHttp\RequestOptions;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * An HTTP client using Guzzle 7 or 8
@@ -83,9 +85,20 @@ class HttpClientGuzzle extends AbstractHttpClient
 			 */
 			$options[RequestOptions::ALLOW_REDIRECTS] = false;
 			$options[RequestOptions::SINK]            = $sink;
+			// We want the bytes of the archive exactly as the server sends them.
+			$options[RequestOptions::DECODE_CONTENT]  = false;
 
-			$response = $this->getClient()->get($url, $options);
+			$response = $this->send('GET', $url, $options);
 			$status   = $response->getStatusCode();
+
+			if ($status >= 400)
+			{
+				// What we have written is the server's error page, not the archive.
+				ftruncate($fp, 0);
+				$sink->rewind();
+
+				throw new CommunicationError($status, sprintf('The server answered with HTTP status %d', $status));
+			}
 
 			if (!$this->isRedirectStatus($status) || !$response->hasHeader('Location'))
 			{
@@ -135,24 +148,57 @@ class HttpClientGuzzle extends AbstractHttpClient
 		{
 			$options  = $this->getRequestOptions();
 			$options[RequestOptions::FORM_PARAMS] = $this->getQueryStringParameters($apiMethod, $data);
-			$response = $this->getClient()->post($url, $options);
+			$response = $this->send('POST', $url, $options);
 		}
 		else
 		{
-			$response = $this->getClient()->get($url, $this->getRequestOptions());
+			$response = $this->send('GET', $url, $this->getRequestOptions());
 		}
 
 		return (string) $response->getBody();
 	}
 
-	private function getClient(): Client
+	/**
+	 * @return  Client  The Guzzle client to send requests with
+	 */
+	protected function getClient(): Client
 	{
 		return new Client();
+	}
+
+	/**
+	 * Sends a request, reporting a failure to do so without giving away the credential.
+	 *
+	 * Guzzle quotes the whole URL in its exception messages, and the URL of a v1 or v2 API request carries the
+	 * credential in its query string. These messages end up on screen and in logs, so the query strings are removed.
+	 * The original exception is deliberately not chained, as its message still has them.
+	 *
+	 * @throws  CommunicationError  When the request could not be completed
+	 * @since   1.1.2
+	 */
+	private function send(string $method, string $url, array $options): ResponseInterface
+	{
+		try
+		{
+			return $this->getClient()->request($method, $url, $options);
+		}
+		catch (GuzzleException $e)
+		{
+			throw new CommunicationError(
+				(int) $e->getCode(),
+				preg_replace('#(https?://[^\s?`"]*)\?[^\s`"”]*#i', '$1', $e->getMessage())
+			);
+		}
 	}
 
 	private function getRequestOptions(array $headers = []): array
 	{
 		$options = [
+			/**
+			 * An error status is not an exception. The API explains what went wrong in the body of the response,
+			 * whatever its HTTP status, and it is up to the caller to read it.
+			 */
+			RequestOptions::HTTP_ERRORS     => false,
 			RequestOptions::ALLOW_REDIRECTS => [
 				'max'       => $this->getMaxRedirects(),
 				'strict'    => true,
