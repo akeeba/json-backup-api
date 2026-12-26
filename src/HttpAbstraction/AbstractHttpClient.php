@@ -262,7 +262,8 @@ abstract class AbstractHttpClient implements HttpClientInterface
 		 */
 		if ($this->getApiVersion() === 3)
 		{
-			return $data;
+			// These end up in http_build_query(), here or inside the HTTP client, which must not see objects.
+			return Uri::objectsToArrays($data);
 		}
 
 		switch ($this->getApiVersion())
@@ -278,7 +279,7 @@ abstract class AbstractHttpClient implements HttpClientInterface
 
 			// API v2
 			case 2:
-				$params = array_merge($data, ['view' => 'Api', 'method' => $apiMethod]);
+				$params = array_merge(Uri::objectsToArrays($data), ['view' => 'Api', 'method' => $apiMethod]);
 				break;
 		}
 

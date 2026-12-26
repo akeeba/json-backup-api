@@ -133,6 +133,32 @@ class Uri extends StrictDataObject
 		$this->query = null;
 	}
 
+	/**
+	 * Converts objects, at any depth, to arrays so that the data can be passed to http_build_query().
+	 *
+	 * PHP 8.6 deprecates handing objects to http_build_query(). Only their public properties are kept, which is what it
+	 * would have encoded. Enumerations are left alone; http_build_query() encodes them by their value.
+	 *
+	 * @param   array  $data  The data to convert
+	 *
+	 * @return  array
+	 * @since   1.1.2
+	 */
+	public static function objectsToArrays(array $data): array
+	{
+		return array_map(
+			static function (mixed $value): mixed {
+				if (is_object($value) && !$value instanceof \UnitEnum)
+				{
+					$value = get_object_vars($value);
+				}
+
+				return is_array($value) ? self::objectsToArrays($value) : $value;
+			},
+			$data
+		);
+	}
+
 	public function isTLS(): bool
 	{
 		return strtolower($this->scheme) === 'https';
@@ -140,7 +166,7 @@ class Uri extends StrictDataObject
 
 	protected function buildQuery()
 	{
-		return http_build_query($this->vars, '', '&');
+		return http_build_query(self::objectsToArrays($this->vars), '', '&');
 	}
 
 	protected function parse(string $uri): array

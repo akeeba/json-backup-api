@@ -182,6 +182,18 @@ class UriTest extends UnitTestCase
 		$this->assertSame(['option' => 'com_akeeba', 'view' => 'Api'], $uri->vars);
 	}
 
+	/**
+	 * PHP 8.6 deprecates handing an object to http_build_query(), at any depth.
+	 */
+	public function testObjectVariablesAreEncodedLikeArrays(): void
+	{
+		$uri = new Uri('https://www.example.com/index.php');
+
+		$uri->setVar('data', (object) ['a' => 'b', 'nested' => [(object) ['c' => 'd']]]);
+
+		$this->assertSame('data%5Ba%5D=b&data%5Bnested%5D%5B0%5D%5Bc%5D=d', $uri->query);
+	}
+
 	public function testUnicodeInAPathSurvivesTheRoundTrip(): void
 	{
 		$uri = new Uri('https://www.example.com/παράδειγμα/index.php');

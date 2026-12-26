@@ -224,6 +224,34 @@ class UrlBuilderTest extends UnitTestCase
 		$this->assertFalse($uri->hasVar('action'));
 	}
 
+	/**
+	 * The POST payload is what each transport hands to http_build_query(), which PHP 8.6 deprecates for objects.
+	 */
+	#[DataProvider('formApiVersionProvider')]
+	public function testFormParametersContainNoObjects(int $apiVersion): void
+	{
+		$params = $this->client(['apiVersion' => $apiVersion])
+			->exposedQueryStringParameters('importConfiguration', ['data' => (object) ['a' => (object) ['b' => 'c']]]);
+
+		$this->assertSame(['a' => ['b' => 'c']], $params['data']);
+	}
+
+	public static function formApiVersionProvider(): array
+	{
+		return ['v2' => [2], 'v3' => [3]];
+	}
+
+	/**
+	 * API v1 sends JSON, where an empty object and an empty array are not the same thing.
+	 */
+	public function testAV1PayloadKeepsObjectsAsObjects(): void
+	{
+		$params = $this->client(['apiVersion' => 1])
+			->exposedQueryStringParameters('importConfiguration', ['data' => (object) ['a' => (object) []]]);
+
+		$this->assertStringContainsString('"a":{}', json_decode($params['json'])->body);
+	}
+
 	public function testBuildsAV1UrlWithAnEncapsulatedChallenge(): void
 	{
 		$url = $this->client(['apiVersion' => 1])->makeURL('getBackupInfo', ['backup_id' => 123]);
