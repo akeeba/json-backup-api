@@ -12,7 +12,7 @@
 # Runs under the Bash 3.2 macOS ships.
 #
 # @package    AkeebaJsonBackupAPI
-# @copyright  Copyright (c)2008-2026 Nicholas K. Dionysopoulos / Akeeba Ltd
+# @copyright  Copyright (c)2008-2027 Nicholas K. Dionysopoulos / Akeeba Ltd
 # @license    AGPL-3.0-or-later
 
 set -euo pipefail
